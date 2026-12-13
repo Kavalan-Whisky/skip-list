@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跳躍表 Skip List 視覺化｜機率平衡的搜尋結構</title>
+<style>
+:root{--bg:#0d1520;--panel:#16222f;--panel2:#1b2b3d;--ink:#e8f1f8;--muted:#9db4c6;--accent:#38b6a5;--accent2:#f2b04a;--red:#e06262;--green:#5cc46e;--line:#2c4257;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:radial-gradient(1000px 500px at 50% -100px,#173549,var(--bg));color:var(--ink);line-height:1.55}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 14px 40px}
+header{text-align:center;padding:22px 6px 8px}
+h1{margin:.1em 0;font-size:clamp(1.5rem,5vw,2.4rem)}
+h1 .a{color:var(--accent)}
+.sub{color:var(--muted);max-width:780px;margin:.4em auto}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+h2{margin:.1em 0 .6em;font-size:1.15rem;color:var(--accent)}
+h3{margin:.8em 0 .3em;font-size:1rem}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:repeat(3,1fr)}}
+label{display:block;font-size:.9rem;color:var(--muted);margin:.45em 0 .2em}
+input,select{width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:#0c1622;color:var(--ink);font-size:1rem}
+input[type=range]{padding:0}
+button{cursor:pointer;border:1px solid var(--line);background:#21384e;color:var(--ink);border-radius:10px;padding:9px 14px;font-size:.95rem}
+button:hover{background:#2a4763}
+button.primary{background:var(--accent);color:#06231e;font-weight:700;border-color:var(--accent)}
+button.warn{background:#4e2a21}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.keyrow{display:flex;gap:8px;flex-wrap:wrap}
+.keyrow input{flex:1 1 120px}
+#towerWrap{overflow-x:auto;padding:10px 4px;background:#0c1622;border:1px solid var(--line);border-radius:12px}
+table.tower{border-collapse:separate;border-spacing:3px;margin:0 auto}
+table.tower td{min-width:44px;height:38px;text-align:center;border-radius:8px;font-size:.9rem;padding:2px 4px;white-space:nowrap}
+td.node{background:#24506b;border:1px solid #3a7396;font-weight:700}
+td.head{background:#3d3418;border:1px solid var(--accent2);color:var(--accent2);font-weight:700}
+td.nil{background:transparent;border:1px dashed var(--line);color:var(--muted)}
+td.empty{background:transparent;border:1px dotted rgba(44,66,87,.5)}
+td.path{background:var(--accent2)!important;color:#2a1c05;border-color:var(--accent2)}
+td.found{background:var(--green)!important;color:#0a2a12;border-color:var(--green)}
+td.newnode{outline:2px solid var(--accent);outline-offset:1px}
+td.lvl{color:var(--muted);font-size:.8rem;min-width:52px;text-align:right}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin-top:8px}
+.sw{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px;border:1px solid var(--line)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:760px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:#0c1622;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:1.35rem;color:var(--accent)}
+.stat span{font-size:.82rem;color:var(--muted)}
+#log{max-height:220px;overflow:auto;margin:0;padding-left:1.3em;font-size:.92rem}
+#log li{margin:.25em 0}
+.ok{color:#8fe0a0}.bad{color:#ff9c9c}.muted{color:var(--muted)}small{color:var(--muted)}
+code{background:#0c1622;padding:1px 6px;border-radius:6px;color:#ffd98a}
+.hist{display:flex;align-items:flex-end;gap:14px;min-height:170px;padding:14px 6px 0;overflow-x:auto}
+.hcol{flex:0 0 64px;text-align:center}
+.hbars{display:flex;align-items:flex-end;justify-content:center;gap:4px;height:130px;border-bottom:1px solid var(--line)}
+.hbar{width:22px;border-radius:4px 4px 0 0;position:relative}
+.hbar.actual{background:var(--accent)}
+.hbar.theory{background:transparent;border:2px solid var(--accent2);border-bottom:none}
+.hlab{font-size:.8rem;color:var(--muted);margin-top:5px}
+.hval{font-size:.78rem}
+footer{color:var(--muted);font-size:.86rem;text-align:center;padding:18px 10px;border-top:1px solid var(--line);margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🪜 跳躍表 <span class="a">Skip List</span> 視覺化</h1>
+  <p class="sub">不用旋轉、不用再平衡——只靠擲硬幣決定每個節點的「塔高」，就能讓有序鏈結串列擁有期望 <strong>O(log n)</strong> 的搜尋、插入與刪除。本頁是真實的跳躍表實作：可調機率 p 與高度上限、種子亂數可重現、搜尋路徑逐層高亮。</p>
+</header>
+
+<section class="card">
+  <h2>⚙️ 結構參數</h2>
+  <div class="grid grid3">
+    <div>
+      <label for="pRange">晉升機率 p = <strong id="pVal">0.50</strong>（每擲一次「成功」就長高一層）</label>
+      <input id="pRange" type="range" min="0.1" max="0.9" step="0.05" value="0.5">
+      <small>p=0.5 是經典設定；Redis 用 p=0.25 省記憶體。改 p 只影響之後插入的節點。</small>
+    </div>
+    <div>
+      <label for="maxLevelSel">最高層數上限 Max Level</label>
+      <select id="maxLevelSel">
+        <option value="8">8 層</option><option value="12">12 層</option>
+        <option value="16" selected>16 層</option><option value="20">20 層</option><option value="24">24 層</option>
+      </select>
+      <small>塔高封頂，避免極端運氣長出過高塔。</small>
+    </div>
+    <div>
+      <label for="seedInput">亂數種子 Seed（可重現）</label>
+      <input id="seedInput" type="number" step="1" value="42">
+      <div class="row" style="margin-top:8px">
+        <button id="resetBtn">↺ 以種子重置</button>
+        <button id="clearBtn" class="warn">🗑 清空</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>🔑 操作</h2>
+  <div class="keyrow">
+    <input id="keyInput" type="number" step="1" placeholder="輸入整數鍵值，例如 37" aria-label="鍵值">
+    <button class="primary" id="insertBtn">＋ 插入</button>
+    <button id="searchBtn">🔍 搜尋</button>
+    <button id="deleteBtn">－ 刪除</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="rand1Btn">🎲 隨機插入 1 個</button>
+    <button id="bulk20Btn">📦 批量隨機插入 20 個</button>
+    <button id="bulk100Btn">📦📦 批量隨機插入 100 個</button>
+    <button id="benchBtn">⏱ 搜尋效能實測</button>
+  </div>
+  <p id="opResult" aria-live="polite"></p>
+</section>
+
+<section class="card">
+  <h2>🏗️ 塔狀結構（最底層 L0 是完整有序串列）</h2>
+  <div id="towerWrap"><div id="tower"></div></div>
+  <div class="legend">
+    <span><span class="sw" style="background:#3d3418"></span>表頭 −∞</span>
+    <span><span class="sw" style="background:#24506b"></span>節點（同欄為同一節點的塔）</span>
+    <span><span class="sw" style="background:#f2b04a"></span>搜尋路徑經過</span>
+    <span><span class="sw" style="background:#5cc46e"></span>找到的節點</span>
+  </div>
+  <p class="muted" id="pathText"></p>
+</section>
+
+<section class="card">
+  <h2>📊 統計與期望複雜度</h2>
+  <div class="stats">
+    <div class="stat"><b id="stSize">0</b><span>節點數 n</span></div>
+    <div class="stat"><b id="stHeight">0</b><span>目前最高塔</span></div>
+    <div class="stat"><b id="stAvgH">0</b><span>平均塔高（期望 1/(1−p)）</span></div>
+    <div class="stat"><b id="stExpect">0</b><span>期望搜尋比較次數 ≈ (1/p)·log<sub>1/p</sub> n</span></div>
+    <div class="stat"><b id="stLast">—</b><span>上次操作比較次數</span></div>
+    <div class="stat"><b id="stAvgSearch">—</b><span>實測平均搜尋比較（全部鍵）</span></div>
+    <div class="stat"><b id="stLog">0</b><span>log₂ n（對照）</span></div>
+    <div class="stat"><b id="stLinear">0</b><span>線性搜尋平均 n/2（對照）</span></div>
+  </div>
+  <h3>塔高分布：實際 vs 理論幾何分布 P(高 = k) = (1−p)·p<sup>k−1</sup></h3>
+  <div class="hist" id="hist"></div>
+  <div class="legend">
+    <span><span class="sw" style="background:#38b6a5"></span>實際節點數</span>
+    <span><span class="sw" style="border:2px solid #f2b04a"></span>理論期望節點數</span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>🧾 操作紀錄</h2>
+  <ol id="log" reversed></ol>
+</section>
+
+<section class="card">
+  <h2>📚 原理解說</h2>
+  <div class="grid">
+    <div>
+      <h3>搜尋：先走「高速公路」，再下交流道</h3>
+      <p>從最高層表頭出發，沿著該層往右走，直到下一個節點 ≥ 目標或到盡頭，再往下一層重複。高層節點稀疏、跨步大，像高速公路；越往下層越密，最底層就是完整的有序串列。因為每往上一層節點數期望乘以 p，層數約 log<sub>1/p</sub> n，每層期望走 1/p 步，總比較次數期望 O(log n)。</p>
+      <h3>插入與刪除</h3>
+      <p>插入先搜尋並記錄每一層的「前驅」節點（update 陣列），再以幾何分布擲出新節點塔高，把它逐層接進串列。刪除同樣先找前驅，再逐層繞過目標節點。兩者都不需要像平衡樹那樣旋轉或分裂節點。</p>
+    </div>
+    <div>
+      <h3>為什麼隨機就能平衡？</h3>
+      <p>塔高服從幾何分布：約一半節點只有 1 層、四分之一有 2 層、八分之一有 3 層（p=0.5 時）。這種「稀疏高層」結構與平衡二元樹的形狀在期望上等價，而且與插入順序無關——即使依序插入 1, 2, 3, … 也不會退化。最壞情況機率極低，但理論上存在，所以保證是「期望」而非「最壞」。</p>
+      <h3>真實世界應用</h3>
+      <p>跳躍表由 William Pugh 於 1990 年提出。Redis 的有序集合（Sorted Set）、LevelDB／RocksDB 的 MemTable、Java 的 <code>ConcurrentSkipListMap</code> 都採用它：實作簡單、天然支援範圍查詢（沿 L0 掃描），且容易做成無鎖並發結構。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p><strong>免責聲明：</strong>本網站僅供教育與資訊用途，所有資料皆在本機瀏覽器中產生與運算，不構成任何投資、資安或工程決策建議；效能數字為比較次數統計，實際執行時間依裝置與實作而異。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= Core: Skip List ================= */
+function mulberry32(seed){
+  var a = (seed >>> 0) || 1;
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+/* Geometric tower height: 1 + number of consecutive successes (prob p), capped. */
+function randomLevel(p, maxLevel, rng){
+  var lvl = 1;
+  while(lvl < maxLevel && rng() < p) lvl++;
+  return lvl;
+}
+function theoreticalProb(height, p, maxLevel){
+  if(height < 1 || height > maxLevel) return 0;
+  if(height === maxLevel) return Math.pow(p, maxLevel - 1); /* cap collects the tail */
+  return (1 - p) * Math.pow(p, height - 1);
+}
+function expectedComparisons(n, p){
+  if(n <= 1) return 0;
+  return (1 / p) * (Math.log(n) / Math.log(1 / p));
+}
+function checkKey(key){
+  if(typeof key !== "number" || !isFinite(key)) throw new TypeError("key must be a finite number");
+}
+
+/*
+ * createSkipList({p, maxLevel, seed, rng})
+ * Set semantics: duplicate insert is rejected.
+ * search(key) -> {found, comparisons, path:[{level, at, next}], node}
+ *   `at` is the node key the search stood on (null = head sentinel),
+ *   `next` is the forward node's key examined (null = NIL/end).
+ * insert(key) -> {ok, reason?, height, comparisons, path}
+ * remove(key) -> {ok, comparisons, path}
+ * comparisons counts each examination of a forward node's key vs target.
+ */
+function createSkipList(opts){
+  opts = opts || {};
+  var p = (opts.p == null ? 0.5 : opts.p);
+  var maxLevel = (opts.maxLevel == null ? 16 : opts.maxLevel);
+  if(!(p > 0 && p < 1)) throw new RangeError("p must be in (0,1)");
+  if(!Number.isInteger(maxLevel) || maxLevel < 1 || maxLevel > 64) throw new RangeError("maxLevel must be an integer 1..64");
+  var rng = opts.rng || mulberry32(opts.seed == null ? 42 : opts.seed);
+  var head = {key: null, forward: new Array(maxLevel).fill(null)};
+  var size = 0, currentLevel = 1;
+
+  function traverse(key){
+    var update = new Array(maxLevel).fill(null);
+    var path = [], comparisons = 0;
+    var node = head;
+    for(var lvl = currentLevel - 1; lvl >= 0; lvl--){
+      for(;;){
+        var nxt = node.forward[lvl];
+        if(nxt === null){
+          path.push({level: lvl, at: node.key, next: null});
+          break;
+        }
+        comparisons++;
+        path.push({level: lvl, at: node.key, next: nxt.key});
+        if(nxt.key < key){ node = nxt; }
+        else break;
+      }
+      update[lvl] = node;
+    }
+    return {update: update, path: path, comparisons: comparisons, candidate: node.forward[0]};
+  }
+  function search(key){
+    checkKey(key);
+    var t = traverse(key);
+    var found = !!(t.candidate && t.candidate.key === key);
+    return {found: found, comparisons: t.comparisons, path: t.path,
+            node: found ? t.candidate : null};
+  }
+  function insert(key){
+    checkKey(key);
+    var t = traverse(key);
+    if(t.candidate && t.candidate.key === key){
+      return {ok: false, reason: "duplicate", comparisons: t.comparisons, path: t.path,
+              height: t.candidate.forward.length};
+    }
+    var height = randomLevel(p, maxLevel, rng);
+    if(height > currentLevel){
+      for(var i = currentLevel; i < height; i++) t.update[i] = head;
+      currentLevel = height;
+    }
+    var node = {key: key, forward: new Array(height).fill(null)};
+    for(var lvl = 0; lvl < height; lvl++){
+      node.forward[lvl] = t.update[lvl].forward[lvl];
+      t.update[lvl].forward[lvl] = node;
+    }
+    size++;
+    return {ok: true, height: height, comparisons: t.comparisons, path: t.path};
+  }
+  function remove(key){
+    checkKey(key);
+    var t = traverse(key);
+    var target = t.candidate;
+    if(!target || target.key !== key){
+      return {ok: false, reason: "not-found", comparisons: t.comparisons, path: t.path};
+    }
+    for(var lvl = 0; lvl < target.forward.length; lvl++){
+      if(t.update[lvl].forward[lvl] === target){
+        t.update[lvl].forward[lvl] = target.forward[lvl];
+      }
+    }
+    size--;
+    while(currentLevel > 1 && head.forward[currentLevel - 1] === null) currentLevel--;
+    return {ok: true, comparisons: t.comparisons, path: t.path};
+  }
+  function toArray(){
+    var out = [], node = head.forward[0];
+    while(node){ out.push(node.key); node = node.forward[0]; }
+    return out;
+  }
+  function nodes(){
+    var out = [], node = head.forward[0];
+    while(node){ out.push({key: node.key, height: node.forward.length}); node = node.forward[0]; }
+    return out;
+  }
+  function levels(){
+    var out = [];
+    for(var lvl = 0; lvl < currentLevel; lvl++){
+      var row = [], node = head.forward[lvl];
+      while(node){ row.push(node.key); node = node.forward[lvl]; }
+      out.push(row);
+    }
+    return out;
+  }
+  function heightDistribution(){
+    var dist = {};
+    nodes().forEach(function(nd){ dist[nd.height] = (dist[nd.height] || 0) + 1; });
+    return dist;
+  }
+  function stats(){
+    var ns = nodes();
+    var avgH = size ? ns.reduce(function(s, nd){ return s + nd.height; }, 0) / size : 0;
+    return {
+      size: size, currentLevel: size ? currentLevel : 0,
+      maxHeight: ns.reduce(function(m, nd){ return Math.max(m, nd.height); }, 0),
+      avgHeight: avgH, p: p, maxLevel: maxLevel,
+      expectedComparisons: expectedComparisons(size, p),
+      expectedAvgHeight: 1 / (1 - p)
+    };
+  }
+  function clear(){
+    head.forward = new Array(maxLevel).fill(null);
+    size = 0; currentLevel = 1;
+  }
+  return {
+    search: search, contains: function(k){ return search(k).found; },
+    insert: insert, remove: remove, delete: remove,
+    toArray: toArray, nodes: nodes, levels: levels,
+    heightDistribution: heightDistribution, stats: stats, clear: clear,
+    get size(){ return size; },
+    get p(){ return p; },
+    setP: function(np){
+      if(!(np > 0 && np < 1)) throw new RangeError("p must be in (0,1)");
+      p = np;
+    },
+    get maxLevel(){ return maxLevel; },
+    getHead: function(){ return head; },
+    getCurrentLevel: function(){ return currentLevel; }
+  };
+}
+
+/* ================= UI ================= */
+var $ = function(id){ return document.getElementById(id); };
+var list = null, uiRng = null, lastPath = [], lastFoundKey = null, lastNewKey = null, lastComparisons = null;
+
+function log(msg){
+  var li = document.createElement("li");
+  li.innerHTML = msg;
+  var ol = $("log");
+  ol.insertBefore(li, ol.firstChild);
+  while(ol.children.length > 60) ol.removeChild(ol.lastChild);
+}
+function resetList(announce){
+  var p = parseFloat($("pRange").value);
+  var seed = parseInt($("seedInput").value, 10) || 0;
+  list = createSkipList({p: p, maxLevel: parseInt($("maxLevelSel").value, 10), seed: seed});
+  uiRng = mulberry32(seed ^ 0x9E3779B9);
+  lastPath = []; lastFoundKey = null; lastNewKey = null; lastComparisons = null;
+  $("opResult").textContent = "";
+  if(announce) log("↺ 已重置：p=" + p.toFixed(2) + "，種子=" + seed + "（相同種子 + 相同操作 = 相同塔高序列）");
+  render();
+}
+function render(){
+  var ns = list.nodes(), st = list.stats();
+  var top = Math.max(1, st.currentLevel);
+  var pathSet = {};
+  lastPath.forEach(function(s){
+    pathSet[s.level + ":" + (s.at === null ? "HEAD" : s.at)] = true;
+    if(s.next !== null) pathSet[s.level + ":" + s.next] = true;
+  });
+  var html = '<table class="tower">';
+  for(var lvl = top - 1; lvl >= 0; lvl--){
+    html += '<tr><td class="lvl">L' + lvl + "</td>";
+    html += '<td class="head' + (pathSet[lvl + ":HEAD"] ? " path" : "") + '">−∞</td>';
+    ns.forEach(function(nd){
+      if(nd.height > lvl){
+        var cls = "node";
+        if(pathSet[lvl + ":" + nd.key]) cls += " path";
+        if(lastFoundKey === nd.key && lvl === 0) cls += " found";
+        if(lastNewKey === nd.key) cls += " newnode";
+        html += '<td class="' + cls + '">' + nd.key + "</td>";
+      } else {
+        html += '<td class="empty"></td>';
+      }
+    });
+    html += '<td class="nil">NIL</td></tr>';
+  }
+  html += "</table>";
+  if(ns.length === 0) html += '<p class="muted" style="text-align:center">（空表——插入第一個鍵試試）</p>';
+  $("tower").innerHTML = html;
+  $("pathText").textContent = lastPath.length
+    ? "搜尋路徑：" + lastPath.map(function(s){
+        return "L" + s.level + " " + (s.at === null ? "−∞" : s.at) + "→" + (s.next === null ? "NIL" : s.next);
+      }).join("，")
+    : "";
+  /* stats */
+  $("stSize").textContent = st.size;
+  $("stHeight").textContent = st.maxHeight;
+  $("stAvgH").textContent = st.size ? st.avgHeight.toFixed(2) : "0";
+  $("stExpect").textContent = st.size > 1 ? st.expectedComparisons.toFixed(1) : "0";
+  $("stLast").textContent = lastComparisons == null ? "—" : lastComparisons;
+  $("stLog").textContent = st.size > 1 ? Math.log2(st.size).toFixed(1) : "0";
+  $("stLinear").textContent = st.size ? (st.size / 2).toFixed(1) : "0";
+  /* histogram */
+  var dist = list.heightDistribution();
+  var maxH = Math.max(3, st.maxHeight);
+  var rows = [];
+  for(var h = 1; h <= maxH; h++){
+    rows.push({h: h, actual: dist[h] || 0,
+               theory: st.size * theoreticalProb(h, st.p, st.maxLevel)});
+  }
+  var peak = Math.max(1, Math.max.apply(null, rows.map(function(r){ return Math.max(r.actual, r.theory); })));
+  $("hist").innerHTML = rows.map(function(r){
+    return '<div class="hcol"><div class="hval">' + r.actual + " / " + r.theory.toFixed(1) + '</div>' +
+      '<div class="hbars">' +
+      '<div class="hbar actual" style="height:' + Math.round(120 * r.actual / peak) + 'px"></div>' +
+      '<div class="hbar theory" style="height:' + Math.round(120 * r.theory / peak) + 'px"></div>' +
+      '</div><div class="hlab">高 ' + r.h + "</div></div>";
+  }).join("");
+}
+function readKey(){
+  var v = $("keyInput").value.trim();
+  if(v === ""){ $("opResult").innerHTML = '<span class="bad">請先輸入鍵值。</span>'; return null; }
+  var k = Number(v);
+  if(!Number.isInteger(k)){ $("opResult").innerHTML = '<span class="bad">鍵值必須是整數。</span>'; return null; }
+  return k;
+}
+function doInsert(key){
+  var r = list.insert(key);
+  lastPath = r.path; lastComparisons = r.comparisons;
+  lastFoundKey = null; lastNewKey = r.ok ? key : null;
+  if(r.ok){
+    $("opResult").innerHTML = '<span class="ok">✅ 已插入 ' + key + "</span>，塔高 " + r.height +
+      " 層，搜尋定位用了 " + r.comparisons + " 次比較。";
+    log("＋ 插入 <b>" + key + "</b>：塔高 " + r.height + "，" + r.comparisons + " 次比較");
+  } else {
+    $("opResult").innerHTML = '<span class="bad">⚠️ ' + key + " 已存在</span>（集合語意：不重複插入），" + r.comparisons + " 次比較。";
+    log("＋ 插入 " + key + " 失敗：已存在");
+  }
+  render();
+  return r;
+}
+function doSearch(key){
+  var r = list.search(key);
+  lastPath = r.path; lastComparisons = r.comparisons;
+  lastFoundKey = r.found ? key : null; lastNewKey = null;
+  $("opResult").innerHTML = r.found
+    ? '<span class="ok">✅ 找到 ' + key + "</span>，共 " + r.comparisons + " 次比較（路徑已高亮）。"
+    : '<span class="bad">❌ 找不到 ' + key + "</span>，共 " + r.comparisons + " 次比較後確認不存在。";
+  log("🔍 搜尋 <b>" + key + "</b>：" + (r.found ? "找到" : "不存在") + "，" + r.comparisons + " 次比較");
+  render();
+  return r;
+}
+function doDelete(key){
+  var r = list.remove(key);
+  lastPath = r.path; lastComparisons = r.comparisons;
+  lastFoundKey = null; lastNewKey = null;
+  $("opResult").innerHTML = r.ok
+    ? '<span class="ok">✅ 已刪除 ' + key + "</span>，" + r.comparisons + " 次比較。"
+    : '<span class="bad">❌ ' + key + " 不存在</span>，無需刪除（" + r.comparisons + " 次比較）。";
+  log("－ 刪除 <b>" + key + "</b>：" + (r.ok ? "成功" : "不存在") + "，" + r.comparisons + " 次比較");
+  render();
+  return r;
+}
+function bulkInsert(count){
+  var added = 0, attempts = 0, totalCmp = 0;
+  while(added < count && attempts < count * 30){
+    attempts++;
+    var key = Math.floor(uiRng() * 1000);
+    var r = list.insert(key);
+    totalCmp += r.comparisons;
+    if(r.ok) added++;
+  }
+  lastPath = []; lastFoundKey = null; lastNewKey = null; lastComparisons = null;
+  $("opResult").innerHTML = '<span class="ok">📦 批量插入完成</span>：新增 ' + added + " 個節點（嘗試 " +
+    attempts + " 次，含重複跳過），平均每次定位 " + (attempts ? (totalCmp / attempts).toFixed(1) : 0) + " 次比較。目前 n=" + list.size + "。";
+  log("📦 批量插入 " + added + " 個隨機鍵，n=" + list.size);
+  render();
+  return added;
+}
+function benchmark(){
+  var keys = list.toArray();
+  if(!keys.length){ $("opResult").innerHTML = '<span class="bad">表是空的，先插入一些鍵。</span>'; return null; }
+  var total = 0, max = 0;
+  keys.forEach(function(k){
+    var r = list.search(k);
+    total += r.comparisons; if(r.comparisons > max) max = r.comparisons;
+  });
+  var avg = total / keys.length;
+  $("stAvgSearch").textContent = avg.toFixed(1);
+  var st = list.stats();
+  $("opResult").innerHTML = "⏱ 對全部 " + keys.length + " 個鍵逐一搜尋：平均 <b>" + avg.toFixed(1) +
+    "</b> 次比較（最差 " + max + "），理論期望 ≈ " + st.expectedComparisons.toFixed(1) +
+    "，log₂n = " + Math.log2(keys.length).toFixed(1) + "，線性搜尋平均需 " + (keys.length / 2).toFixed(1) + " 次。";
+  log("⏱ 效能實測 n=" + keys.length + "：平均 " + avg.toFixed(1) + " 次比較 vs 線性 " + (keys.length / 2).toFixed(1));
+  render();
+  $("stAvgSearch").textContent = avg.toFixed(1);
+  return {n: keys.length, avg: avg, max: max, expected: st.expectedComparisons};
+}
+
+$("insertBtn").addEventListener("click", function(){ var k = readKey(); if(k != null) doInsert(k); });
+$("searchBtn").addEventListener("click", function(){ var k = readKey(); if(k != null) doSearch(k); });
+$("deleteBtn").addEventListener("click", function(){ var k = readKey(); if(k != null) doDelete(k); });
+$("keyInput").addEventListener("keydown", function(e){
+  if(e.key === "Enter"){ var k = readKey(); if(k != null) doInsert(k); }
+});
+$("rand1Btn").addEventListener("click", function(){
+  var key = Math.floor(uiRng() * 1000);
+  $("keyInput").value = key;
+  doInsert(key);
+});
+$("bulk20Btn").addEventListener("click", function(){ bulkInsert(20); });
+$("bulk100Btn").addEventListener("click", function(){ bulkInsert(100); });
+$("benchBtn").addEventListener("click", benchmark);
+$("resetBtn").addEventListener("click", function(){ resetList(true); });
+$("clearBtn").addEventListener("click", function(){
+  list.clear(); lastPath = []; lastFoundKey = null; lastNewKey = null; lastComparisons = null;
+  $("opResult").textContent = "已清空（亂數序列不重置；要完全重現請用「以種子重置」）。";
+  log("🗑 清空跳躍表");
+  render();
+});
+$("pRange").addEventListener("input", function(){
+  var p = parseFloat($("pRange").value);
+  $("pVal").textContent = p.toFixed(2);
+  if(list) list.setP(p);
+  render();
+});
+$("maxLevelSel").addEventListener("change", function(){ resetList(true); });
+
+resetList(false);
+[15, 37, 8, 52, 23, 41, 66, 3, 89, 30].forEach(function(k){ list.insert(k); });
+log("🌱 已預載 10 個示範鍵（種子 42，p=0.50）：搜尋或批量插入試試");
+render();
+
+window.__app = {
+  createSkipList: createSkipList,
+  mulberry32: mulberry32,
+  randomLevel: randomLevel,
+  theoreticalProb: theoreticalProb,
+  expectedComparisons: expectedComparisons,
+  getList: function(){ return list; },
+  insertKey: doInsert,
+  searchKey: doSearch,
+  deleteKey: doDelete,
+  bulkInsert: bulkInsert,
+  benchmark: benchmark,
+  resetList: resetList
+};
+</script>
+</body>
+</html>
